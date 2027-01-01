@@ -35,6 +35,14 @@ class _PulsePageState extends State<PulsePage>
     );
   }
 
+  // 修复 1：走的时候把 controller 关掉。不关的话，Ticker 还挂在 TickerProvider
+  // 上，页面一销毁就报 "was disposed with an active Ticker"，而且这个 ticker 会一直泄漏。
+  @override
+  void dispose() {
+    _breathe.dispose();
+    super.dispose();
+  }
+
   /// 四段假的网络请求，每段 400ms，一共 1.6 秒。
   Future<void> _startLoading() async {
     if (_loading) {
@@ -46,7 +54,15 @@ class _PulsePageState extends State<PulsePage>
     });
     for (var step = 1; step <= 4; step++) {
       await Future<void>.delayed(const Duration(milliseconds: 400));
+      // 修复 2：await 回来的时候页面可能已经被 pop 掉了，mounted 为 false 就直接收手，
+      // 否则下一行 setState 会抛 "setState() called after dispose()"。
+      if (!mounted) {
+        return;
+      }
       setState(() => _progress = step / 4);
+    }
+    if (!mounted) {
+      return;
     }
     setState(() {
       _loading = false;
